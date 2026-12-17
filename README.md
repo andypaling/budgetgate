@@ -54,7 +54,6 @@ Length prefix selected to allow future support for binary codecs.
 
 ## Roadmap
 
-- Multi-process race tests
 - Basic CLI
 - Protobuf codec
 - Load testing
