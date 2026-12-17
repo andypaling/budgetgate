@@ -45,6 +45,7 @@ class Client:
         self._codec = codec
         self._lock = asyncio.Lock()
         self._next_id = 0
+        self._closed_reason: str | None = None
 
     @classmethod
     async def connect(
@@ -75,7 +76,7 @@ class Client:
 
     async def close(self) -> None:
         """Close the connection. Safe to call more than once"""
-        self._writer.close()
+        self._mark_closed("closed by caller")
         with contextlib.suppress(ConnectionError):
             await self._writer.wait_closed()
 
@@ -134,20 +135,33 @@ class Client:
 
     async def _call[R: BaseReply](self, request: Request, expected: type[R]) -> R:
         async with self._lock:
-            await write_frame(self._writer, self._codec.encode_request(request))
+            if self._closed_reason is not None:
+                raise ConnectionError(
+                    f"client is {self._closed_reason}. Connect again with Client.connect()."
+                )
             try:
-                payload = await read_frame(self._reader)
-            except asyncio.IncompleteReadError:
-                raise ConnectionError("gateway closed the connection") from None
+                await write_frame(self._writer, self._codec.encode_request(request))
+                try:
+                    payload = await read_frame(self._reader)
+                except asyncio.IncompleteReadError:
+                    raise ConnectionError("gateway closed the connection") from None
 
-        reply = self._codec.decode_reply(payload, expected)
-        if reply.id != request.id:
-            raise ProtocolError(
-                ProtocolErrorCode.BAD_REQUEST,
-                f"reply id {reply.id} doesn't match request id {request.id}",
-            )
+                reply = self._codec.decode_reply(payload, expected)
+                if reply.id != request.id:
+                    raise ProtocolError(
+                        ProtocolErrorCode.BAD_REQUEST,
+                        f"reply id {reply.id} doesn't match request id {request.id}",
+                    )
+            except BaseException as e:
+                self._mark_closed(f"closed after a failed call ({type(e).__name__})")
+                raise
 
         if isinstance(reply, ErrorReply):
             raise error_from_reply(reply)
 
         return reply
+
+    def _mark_closed(self, reason: str) -> None:
+        if self._closed_reason is None:
+            self._closed_reason = reason
+        self._writer.close()

@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from asyncio import StreamReader, StreamWriter
+from asyncio import IncompleteReadError, StreamReader, StreamWriter
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 import pytest
@@ -21,8 +21,9 @@ from budgetgate.messages import (
     ProtocolError,
     ReleaseOk,
     ReservationId,
+    ViewOk,
 )
-from helpers import eventually
+from helpers import TIMEOUT, eventually
 
 KEY = "test_key"
 
@@ -129,7 +130,6 @@ class OtherFormatCodec(JsonCodec):
 
 
 async def test_unsupported_format_is_rejected(gateway: Gateway) -> None:
-    """Closing twice is harmless."""
     with pytest.raises(ConnectionError, match="rejected preamble"):
         await Client.connect(port=gateway.port, codec=OtherFormatCodec())
 
@@ -141,7 +141,7 @@ async def test_close_is_idempotent(gateway: Gateway) -> None:
     await client.close()
 
 
-async def test_mismatched_reply_id_is_a_protocol_error() -> None:
+async def test_mismatched_reply_id_closes_the_client() -> None:
     """A reply for the wrong request means the stream is out of sync."""
     codec = JsonCodec()
 
@@ -151,7 +151,7 @@ async def test_mismatched_reply_id_is_a_protocol_error() -> None:
         await write_frame(writer, codec.encode_reply(HelloOk(id=1, version=1)))
         await read_frame(reader)
         await write_frame(writer, codec.encode_reply(ReleaseOk(id=999)))
-        writer.close()
+        await reader.read()
 
     server = await asyncio.start_server(fake_gateway, "127.0.0.1", 0)
     async with server:
@@ -159,3 +159,42 @@ async def test_mismatched_reply_id_is_a_protocol_error() -> None:
         async with await Client.connect(port=port) as c:
             with pytest.raises(ProtocolError, match="doesn't match"):
                 await c.release(ReservationId(uuid.uuid4()))
+
+            with pytest.raises(ConnectionError, match="Connect again"):
+                async with asyncio.timeout(TIMEOUT):
+                    await c.view(KEY)
+
+
+async def test_cancelled_call_closes_the_client() -> None:
+    """A call cancelled mid-flight leaves its reply unread, so the client must close."""
+    codec = JsonCodec()
+
+    async def slow_gateway(reader: StreamReader, writer: StreamWriter) -> None:
+        writer.write(await reader.readexactly(4))
+        await read_frame(reader)
+        await write_frame(writer, codec.encode_reply(HelloOk(id=1, version=1)))
+
+        while True:
+            try:
+                await read_frame(reader)
+                await asyncio.sleep(0.2)
+                await write_frame(
+                    writer,
+                    codec.encode_reply(
+                        ViewOk(id=1, limit=1, used=0, committed=0, reserved=0)
+                    ),
+                )
+            except IncompleteReadError, ConnectionError:
+                break
+
+    server = await asyncio.start_server(slow_gateway, "127.0.0.1", 0)
+
+    async with server:
+        port = server.sockets[0].getsockname()[1]
+        async with await Client.connect(port=port) as c:
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(0.05):
+                    await c.view("key")
+
+            with pytest.raises(ConnectionError):
+                await c.view("key")
