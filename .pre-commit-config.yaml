@@ -53,3 +53,17 @@ repos:
         language: system
         files: ^(python/|tests/|crates/)
         pass_filenames: false
+
+      - id: buf-lint
+        name: buf lint
+        entry: buf lint
+        language: system
+        files: ^proto/
+        pass_filenames: false
+
+      - id: gen-proto
+        name: generate protobuf code
+        entry: sh scripts/generate_proto.sh
+        language: system
+        files: ^proto/
+        pass_filenames: false
