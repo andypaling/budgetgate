@@ -13,7 +13,7 @@ from budgetgate import (
     UnknownReservation,
 )
 from budgetgate.client import Client
-from budgetgate.codecs import JsonCodec
+from budgetgate.codecs import CODECS, JsonCodec
 from budgetgate.framing import read_frame, write_frame
 from budgetgate.gateway import Gateway
 from budgetgate.messages import (
@@ -28,10 +28,12 @@ from helpers import TIMEOUT, eventually
 KEY = "test_key"
 
 
-@pytest.fixture
-async def client(gateway: Gateway) -> AsyncIterator[Client]:
-    """A connected client; closed after the test."""
-    async with await Client.connect(port=gateway.port) as c:
+@pytest.fixture(params=list(CODECS.values()), ids=lambda c: c.FORMAT.decode())
+async def client(
+    gateway: Gateway, request: pytest.FixtureRequest
+) -> AsyncIterator[Client]:
+    """A connected client; once per codec; closed after the test."""
+    async with await Client.connect(port=gateway.port, codec=request.param) as c:
         yield c
 
 

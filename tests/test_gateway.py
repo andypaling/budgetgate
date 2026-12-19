@@ -158,7 +158,7 @@ async def test_oversized_frame_is_rejected_then_closed(client: Client) -> None:
 
 @pytest.mark.parametrize(
     "preamble",
-    [b"GET / HTTP/1.1\r\n\r\n", b"BG\x01P", b"BG\x02J"],
+    [b"GET / HTTP/1.1\r\n\r\n", b"BG\x01X", b"BG\x02J"],
     ids=["not-budgetgate", "unknown-format", "wrong-wire-version"],
 )
 async def test_bad_preamble_gets_server_preamble_then_eof(
