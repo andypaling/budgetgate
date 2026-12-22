@@ -11,7 +11,6 @@ or release; concurrent reserves never exceed the limit.
 
 ```python
 import asyncio
-
 from budgetgate import BudgetExceeded, Store
 from budgetgate.client import Client
 from budgetgate.gateway import Gateway
@@ -34,6 +33,14 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Running the gateway
+
+```sh
+budgetgate serve --limit team-a=50000 --limit team-b=20000
+```
+
+Starts the gateway on `127.0.0.1:7878` with those budgets. Client can connect with `Client.connect()`. Use `--host`/`--port` to change the address and `--log-level` (or `BUDGETGATE_LOG_LEVEL`) for logging.
+
 ## Architecture
 
 ```mermaid
@@ -48,12 +55,28 @@ flowchart TB
 ```
 ## Protocol
 
-Custom RPC over TCP: a 4-byte preamble (BG, wire version, format byte), then length-prefixed frames (4-byte big-endian length, max 64 KiB). Payloads are JSON today. the codec is pluggable.
+Custom RPC over TCP: a 4-byte preamble (BG, wire version, format byte), then length-prefixed frames (4-byte big-endian length, max 64 KiB). Payloads are JSON (`J`) or Protocol Buffers (`P`, `uv sync --extra protobuf`).
 
 Length prefix selected to allow future support for binary codecs.
 
+## Performance
+
+Protobuf vs JSON codec (`benchmark/codec_benchmark.py`, µs per message):
+
+| message | JSON / protobuf bytes | encode µs | decode µs |
+|---|---|---|---|
+| commit | 100 / 25 | 20.7 / 3.1 | 8.0 / 5.4 |
+| reserve_ok | 80 / 22 | 18.7 / 2.7 | 6.7 / 4.8 |
+| view_ok | 87 / 14 | 9.5 / 3.2 | 6.9 / 4.6 |
+
+## ## Limitations
+
+In-memory only (a restart clears usage), no authentication or TLS, single process.
+
 ## Roadmap
 
-- Protobuf codec
-- Load testing
+- More load testing
+- Idempotent `commit`
+- Persistence - survive restart without losing usage
+- Authentication for `set_limit`
 - Pipelined client
