@@ -1,12 +1,19 @@
 [project]
 name = "budgetgate"
-requires-python = ">=3.14"
 version = "0.1.0"
+description = "A limits gateway: atomic reserve/commit budgets shared across processes, Rust core with a Python TCP server"
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+authors = [{ name = "Andrew Paling" }]
 
 [project.optional-dependencies]
 protobuf = [
     "protobuf>=7.35.1,<8",
 ]
+
+[project.scripts]
+budgetgate = "budgetgate.cli:main"
 
 [build-system]
 requires = ["maturin>=1.15,<2"]
@@ -41,6 +48,7 @@ asyncio_mode = "auto"
 [tool.coverage.run]
 source = ["budgetgate"]
 branch = true
+patch = ["subprocess"]
 
 [tool.coverage.report]
 show_missing = true

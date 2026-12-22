@@ -1,5 +1,8 @@
 import asyncio
 import contextlib
+import itertools
+import logging
+import time
 from types import TracebackType
 from typing import Self
 
@@ -15,6 +18,9 @@ from budgetgate.framing import (
 )
 from budgetgate.messages import ErrorReply, ProtocolError, ProtocolErrorCode
 from budgetgate.session import Session
+
+LOG = logging.getLogger(__name__)
+_conn_ids = itertools.count(1)
 
 DEFAULT_PORT = 7878
 
@@ -58,6 +64,7 @@ class Gateway:
         return self._server.sockets[0].getsockname()[1]
 
     async def serve_forever(self) -> None:
+
         if self._server is None:
             raise RuntimeError("gateway not started")
         await self._server.serve_forever()
@@ -66,11 +73,17 @@ class Gateway:
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
         session = Session(self._store)
+        peer = writer.get_extra_info("peername")
+        prefix = f"conn={next(_conn_ids)} peer={_fmt_peer(peer)}"
+        started = time.monotonic()
+        requests = 0
+        LOG.debug("%s opened", prefix)
         try:
             try:
                 fmt = await read_preamble(reader)
                 codec: ServerCodec = CODECS[fmt]
-            except BadPreamble, KeyError:
+            except (BadPreamble, KeyError) as e:
+                LOG.warning("%s rejected preamble: %s", prefix, e)
                 await write_preamble(writer, DEFAULT_FORMAT)
                 return
             await write_preamble(writer, codec.FORMAT)
@@ -79,6 +92,7 @@ class Gateway:
                 try:
                     payload = await read_frame(reader)
                 except FrameTooLarge as e:
+                    LOG.warning("%s %s; closing", prefix, e)
                     reply = ErrorReply(
                         id=None, code=ProtocolErrorCode.BAD_REQUEST, message=str(e)
                     )
@@ -91,14 +105,31 @@ class Gateway:
                     reply = ErrorReply.from_protocol_error(e)
                 else:
                     reply = session.handle(request)
+                requests += 1
 
                 await write_frame(writer, codec.encode_reply(reply))
                 if session.should_close:
                     break
         except ConnectionError, asyncio.IncompleteReadError:
             pass  # client went away: between frames, mid-frame or mid-preamble
+        except Exception:
+            LOG.exception("%s failed", prefix)
         finally:
-            session.close()
+            released = session.close()
+            LOG.info(
+                "%s closed after %.1fs: %d requests, released %d reservations",
+                prefix,
+                time.monotonic() - started,
+                requests,
+                released,
+            )
             writer.close()
             with contextlib.suppress(ConnectionError):
                 await writer.wait_closed()
+
+
+def _fmt_peer(peer: object) -> str:
+    """`host:port` for TCP peers, raw value for anything else (unix sockets for example)"""
+    if isinstance(peer, tuple) and len(peer) >= 2:
+        return f"{peer[0]}:{peer[1]}"
+    return str(peer)

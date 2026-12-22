@@ -1,3 +1,4 @@
+import logging
 from typing import assert_never
 
 from budgetgate import (
@@ -28,6 +29,8 @@ from budgetgate.messages import (
     ViewOk,
 )
 
+LOG = logging.getLogger(__name__)
+
 
 class Session:
     """One client connection: handshake state and the reservation it owns."""
@@ -44,6 +47,9 @@ class Session:
         Never raises for protocol or store errors: both came back as an ErrorReply.
         Sets should_close when the connection must end after this reply.
         """
+        if LOG.isEnabledFor(logging.DEBUG):
+            LOG.debug("request %r", request)
+
         try:
             if not self._greeted and not isinstance(request, Hello):
                 raise ProtocolError(
@@ -72,14 +78,17 @@ class Session:
         except BudgetError as e:
             return ErrorReply(id=request.id, code=STORE_ERRORS[type(e)], message=str(e))
 
-    def close(self) -> None:
+    def close(self) -> int:
         """Release every reservation this connection still owns"""
+        released = 0
         for reservation_id in self.owned:
             try:
                 self._store.release(reservation_id)
+                released += 1
             except UnknownReservation:
                 pass
         self.owned.clear()
+        return released
 
     def _hello(self, request: Hello) -> HelloOk:
         if request.version != PROTOCOL_VERSION:
@@ -111,6 +120,7 @@ class Session:
 
     def _set_limit(self, request: SetLimit) -> SetLimitOk:
         self._store.set_limit(request.key, request.limit)
+        LOG.info("set_limit %s = %d", request.key, request.limit)
         return SetLimitOk(id=request.id)
 
     def _view(self, request: View) -> ViewOk:
