@@ -3,14 +3,44 @@ import asyncio
 import logging
 import os
 import signal
+import sys
 from collections.abc import Sequence
 from importlib.metadata import version
+from typing import ClassVar
 
 from budgetgate import InvalidAmount, Store
 from budgetgate.codecs import CODECS
 from budgetgate.gateway import DEFAULT_PORT, Gateway
 
 LOG = logging.getLogger(__name__)
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)-18s %(message)s"
+LOG_DATEFMT = "%Y-%m-%d %H:%M:%S"
+
+
+class ColourFormatter(logging.Formatter):
+    COLOURS: ClassVar[dict[int, str]] = {
+        logging.DEBUG: "\033[2m",  # dim
+        logging.INFO: "\033[32m",  # green
+        logging.WARNING: "\033[33m",  # yellow
+        logging.ERROR: "\033[31m",  # red
+        logging.CRITICAL: "\033[1;31m",  # bold red
+    }
+    RESET = "\033[0m"
+
+    def __init__(self, colour: bool) -> None:
+        super().__init__(LOG_FORMAT, LOG_DATEFMT)
+        self.colour = colour
+
+    def format(self, record: logging.LogRecord) -> str:
+        level = f"{record.levelname:<7}"
+        if self.colour:
+            level = f"{self.COLOURS.get(record.levelno, '')}{level}{self.RESET}"
+        record = logging.makeLogRecord({**record.__dict__, "levelname": level})
+        return super().format(record)
+
+
+def _use_colour() -> bool:
+    return sys.stderr.isatty() and not os.environ.get("NO_COLOR")
 
 
 def _on_signal(sig: signal.Signals, stop: asyncio.Event) -> None:
@@ -83,11 +113,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.WARNING,
-        format="%(asctime)s %(levelname)-7s %(name)-18s %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
+    handler = logging.StreamHandler()
+    handler.setFormatter(ColourFormatter(colour=_use_colour()))
+    logging.basicConfig(level=logging.WARNING, handlers=[handler])
     logging.getLogger("budgetgate").setLevel(args.log_level)
 
     store = Store()
