@@ -37,7 +37,7 @@ def report(latencies: list[int], codec: str, connections: int, duration: float) 
     us = 1_000  # ns per us
     return (
         f"codec={codec} connections={connections} rps={rps:,.0f} "
-        f"p50={q[499] / us:.0f}us p99={q[989] / us:.0f}us p99.9={q[998] / us:.0f}us"
+        f"p50={q[499] / us:.0f}us p99={q[989] / us:.0f}us p99.9={q[998] / us:.0f}us max={max(latencies) / us:.0f}us"
     )
 
 
