@@ -70,14 +70,16 @@ Protobuf vs JSON codec (`benchmark/codec_benchmark.py`, µs per message):
 End to end (`benchmark/load.py`, 8 connections, closed-loop, client and gateway on one
 machine): JSON 16.8k req/s at p50 472 µs, protobuf 24.6k req/s at p50 304 µs.
 
+A client disconnecting with 100k reservations stalled other connections for 68 ms; batched release cut that to 11 ms.
+
 ## Limitations
 
 In-memory only (a restart clears usage), no authentication or TLS, single process.
 
 ## Roadmap
 
-- Load testing
-- Idempotent `commit`
-- Persistence - survive restart without losing usage
-- Authentication for `set_limit`
-- Pipelined client
+- Crash recovery (wrtie ahaed log)
+- Reservation expirary
+- Client sessions - such that after reconnect, prior reservations can be committed / released
+- Idempotent commit
+- Authentication
