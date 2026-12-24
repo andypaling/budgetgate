@@ -4,6 +4,7 @@ import json
 from collections.abc import AsyncIterator
 from typing import Any
 
+import budgetgate.client
 import pytest
 from budgetgate import Store
 from budgetgate.framing import MAX_FRAME, make_preamble
@@ -183,3 +184,19 @@ async def test_malformed_request_gets_error_and_connection_stays_open(
     assert reply["id"] is None
     assert reply["error"] == "bad_request"
     assert (await client.request("view", key="missing"))["error"] == "unknown_key"
+
+
+async def test_shutdown_releases_more_than_one_batch(store: Store) -> None:
+    """Gateway shutdown waits for a batched release to finish"""
+    key = "batched"
+    held = 2_500
+    store.set_limit(key, held)
+
+    async with Gateway(store, port=0) as gw:
+        client = await budgetgate.client.Client.connect(port=gw.port)
+        for _ in range(held):
+            await client.reserve(key, 1)
+        assert store.view(key).reserved == held
+
+    assert store.view(key).reserved == 0
+    await client.close()

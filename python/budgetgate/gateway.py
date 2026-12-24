@@ -33,6 +33,7 @@ class Gateway:
         self._host = host
         self._port = port
         self._server: asyncio.Server | None = None
+        self._handlers: set[asyncio.Task[None]] = set()
 
     async def __aenter__(self) -> Self:
         if self._server is not None:
@@ -56,6 +57,7 @@ class Gateway:
         server.close()
         server.close_clients()
         await server.wait_closed()
+        await asyncio.gather(*self._handlers, return_exceptions=True)
 
     @property
     def port(self) -> int:
@@ -72,6 +74,9 @@ class Gateway:
     async def _handle_connection(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        self._handlers.add(task)
         session = Session(self._store)
         peer = writer.get_extra_info("peername")
         prefix = f"conn={next(_conn_ids)} peer={_fmt_peer(peer)}"
@@ -115,7 +120,7 @@ class Gateway:
         except Exception:
             LOG.exception("%s failed", prefix)
         finally:
-            released = session.close()
+            released = await session.close()
             LOG.info(
                 "%s closed after %.1fs: %d requests, released %d reservations",
                 prefix,
@@ -126,6 +131,7 @@ class Gateway:
             writer.close()
             with contextlib.suppress(ConnectionError):
                 await writer.wait_closed()
+            self._handlers.discard(task)
 
 
 def _fmt_peer(peer: object) -> str:

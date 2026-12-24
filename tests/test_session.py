@@ -128,23 +128,25 @@ def test_every_store_error_has_a_wire_code() -> None:
     assert store_errors == set(STORE_ERRORS)
 
 
-def test_close_releases_everything(greeted: Session) -> None:
+async def test_close_releases_everything(greeted: Session) -> None:
     reserve(greeted, 3)
     reserve(greeted, 4)
 
-    greeted.close()
+    await greeted.close()
 
     assert view(greeted).reserved == 0
     assert not greeted.owned
 
 
-def test_close_leaves_other_sessions_alone(greeted: Session, store: Store) -> None:
+async def test_close_leaves_other_sessions_alone(
+    greeted: Session, store: Store
+) -> None:
     other = Session(store)
     hello(other)
     reserve(greeted, 3)
     reserve(other, 4)
 
-    greeted.close()
+    await greeted.close()
 
     assert view(other).reserved == 4
 

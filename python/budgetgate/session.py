@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import assert_never
 
@@ -30,6 +31,7 @@ from budgetgate.messages import (
 )
 
 LOG = logging.getLogger(__name__)
+DEFAULT_RELEASE_BATCH_SIZE = 1_000
 
 
 class Session:
@@ -78,16 +80,22 @@ class Session:
         except BudgetError as e:
             return ErrorReply(id=request.id, code=STORE_ERRORS[type(e)], message=str(e))
 
-    def close(self) -> int:
-        """Release every reservation this connection still owns"""
+    async def close(self, batch: int = DEFAULT_RELEASE_BATCH_SIZE) -> int:
+        """Release every reservation this connection still owns.
+        Yields to the event loop every batch releases so other connections aren't stalled.
+        """
+        to_release = list(self.owned)
+        self.owned.clear()
         released = 0
-        for reservation_id in self.owned:
+
+        for idx, reservation_id in enumerate(to_release, start=1):
             try:
                 self._store.release(reservation_id)
                 released += 1
             except UnknownReservation:
                 pass
-        self.owned.clear()
+            if idx % batch == 0:
+                await asyncio.sleep(0)
         return released
 
     def _hello(self, request: Hello) -> HelloOk:
