@@ -2,6 +2,7 @@ from budgetgate import (
     BudgetError,
     BudgetExceeded,
     InvalidAmount,
+    StorageError,
     UnknownKey,
     UnknownReservation,
 )
@@ -12,6 +13,7 @@ STORE_ERRORS: dict[type[BudgetError], ProtocolErrorCode] = {
     InvalidAmount: ProtocolErrorCode.INVALID_AMOUNT,
     BudgetExceeded: ProtocolErrorCode.BUDGET_EXCEEDED,
     UnknownReservation: ProtocolErrorCode.UNKNOWN_RESERVATION,
+    StorageError: ProtocolErrorCode.INTERNAL_ERROR,
 }
 """Store expection -> wire code (server side)"""
 

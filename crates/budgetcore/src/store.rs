@@ -45,6 +45,9 @@ pub enum BudgetError {
     /// No live reservation has this ID.
     /// It was never issued or it has been committed / released.
     UnknownReservation(ReservationId),
+    /// The journal couldn't record the change, so the change wasn't applied
+    /// Holds underlying error message.
+    Storage(String),
 }
 
 impl fmt::Display for BudgetError {
@@ -63,6 +66,9 @@ impl fmt::Display for BudgetError {
             ),
             BudgetError::UnknownReservation(id) => {
                 write!(f, "no live reservation with id {}", id.0)
+            }
+            BudgetError::Storage(msg) => {
+                write!(f, "error writing to journal: {msg:?}")
             }
         }
     }

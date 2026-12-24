@@ -9,6 +9,7 @@ __all__ = [
     "Store",
     "UnknownKey",
     "UnknownReservation",
+    "StorageError"
 ]
 
 @final
@@ -67,3 +68,6 @@ class BudgetExceeded(BudgetError):
 
 class UnknownReservation(BudgetError):
     """No live reservation has this ID."""
+
+class StorageError(BudgetError):
+    """The change couldn't be recorded durably, so it wasn't applied"""

@@ -16,6 +16,7 @@ class ErrorCode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     ERROR_CODE_UNKNOWN_RESERVATION: _ClassVar[ErrorCode]
     ERROR_CODE_HANDSHAKE_REQUIRED: _ClassVar[ErrorCode]
     ERROR_CODE_UNSUPPORTED_VERSION: _ClassVar[ErrorCode]
+    ERROR_CODE_INTERNAL_ERROR: _ClassVar[ErrorCode]
 ERROR_CODE_UNSPECIFIED: ErrorCode
 ERROR_CODE_BAD_REQUEST: ErrorCode
 ERROR_CODE_UNKNOWN_KEY: ErrorCode
@@ -24,6 +25,7 @@ ERROR_CODE_BUDGET_EXCEEDED: ErrorCode
 ERROR_CODE_UNKNOWN_RESERVATION: ErrorCode
 ERROR_CODE_HANDSHAKE_REQUIRED: ErrorCode
 ERROR_CODE_UNSUPPORTED_VERSION: ErrorCode
+ERROR_CODE_INTERNAL_ERROR: ErrorCode
 
 class Request(_message.Message):
     __slots__ = ("id", "hello", "set_limit", "reserve", "commit", "release", "view")

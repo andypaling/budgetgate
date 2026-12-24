@@ -14,6 +14,7 @@ class ProtocolErrorCode(StrEnum):
     UNKNOWN_RESERVATION = auto()
     HANDSHAKE_REQUIRED = auto()
     UNSUPPORTED_VERSION = auto()
+    INTERNAL_ERROR = auto()
 
     UNRECOGNISED = (
         auto()

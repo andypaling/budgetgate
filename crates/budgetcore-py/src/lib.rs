@@ -36,6 +36,12 @@ create_exception!(
     BudgetError,
     "No live reservation has this ID."
 );
+create_exception!(
+    _budgetcore,
+    StorageError,
+    BudgetError,
+    "The change couldn't be recorded durably, so it wasn't applied"
+);
 
 fn to_py_err(err: CoreError) -> PyErr {
     let msg = err.to_string();
@@ -44,6 +50,7 @@ fn to_py_err(err: CoreError) -> PyErr {
         CoreError::InvalidAmount => InvalidAmount::new_err(msg),
         CoreError::Exceeded { .. } => BudgetExceeded::new_err(msg),
         CoreError::UnknownReservation(_) => UnknownReservation::new_err(msg),
+        CoreError::Storage(_) => StorageError::new_err(msg),
     }
 }
 
@@ -150,7 +157,7 @@ impl Store {
 mod _budgetcore {
     #[pymodule_export]
     use super::{
-        BudgetError, BudgetExceeded, InvalidAmount, PyBudgetView, Store, UnknownKey,
+        BudgetError, BudgetExceeded, InvalidAmount, PyBudgetView, StorageError, Store, UnknownKey,
         UnknownReservation,
     };
 }
